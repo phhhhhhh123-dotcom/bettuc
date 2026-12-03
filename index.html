@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BetTuc</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070b14;color:white;font-family:Arial,sans-serif}
+header{height:75px;background:#101a2b;border-bottom:2px solid #168cff;display:flex;align-items:center;justify-content:space-between;padding:15px}
+.logo{font-size:27px;font-weight:900;color:#269cff}
+.saldo{background:#142b45;padding:12px;border-radius:10px;color:#5bb5ff;font-weight:bold}
+main{max-width:1050px;margin:auto;padding:20px}
+h2{color:#38a5ff}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+button{cursor:pointer;border:0;border-radius:9px;padding:13px;background:#147fe5;color:white;font-weight:bold}
+button:hover{background:#35a1ff}
+.menu button{background:#13243a;border:1px solid #24649d;padding:20px 5px;font-size:16px}
+.painel{background:#101a2b;border:1px solid #234365;border-radius:15px;margin-top:20px;padding:22px;text-align:center;min-height:260px}
+input,select{background:#091321;color:white;border:1px solid #287fc5;padding:12px;border-radius:8px;width:150px}
+.resultado{font-size:45px;margin:25px}
+.hidden{display:none}
+.card{display:inline-flex;width:65px;height:90px;background:white;color:#111;border-radius:8px;margin:5px;align-items:center;justify-content:center;font-size:24px;font-weight:bold}
+.red{color:red}
+#historico{background:#0b1422;border-radius:10px;padding:12px;max-height:170px;overflow:auto;text-align:left}
+.roda{width:230px;height:230px;border-radius:50%;margin:20px auto;border:7px solid #318dce;background:conic-gradient(#d92d42 0 30deg,#111 30deg 60deg,#d92d42 60deg 90deg,#111 90deg 120deg,#d92d42 120deg 150deg,#111 150deg 180deg,#d92d42 180deg 210deg,#111 210deg 240deg,#d92d42 240deg 270deg,#111 270deg 300deg,#d92d42 300deg 330deg,#148b45 330deg 360deg);transition:transform 4s cubic-bezier(.15,.7,.1,1)}
+#aviao{font-size:55px;transition:transform 4s}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">BETTUC</div>
+<div class="saldo">R$ <span id="saldo">50,00</span></div>
+</header>
+<main>
+<h2>🎮 Jogos</h2>
+<div class="menu">
+<button onclick="abrir('roleta')">🎡 Roleta</button>
+<button onclick="abrir('cartas')">🃏 Cartas</button>
+<button onclick="abrir('aviator')">✈️ Aviator</button>
+<button onclick="abrir('slot')">🎰 Caça-níquel</button>
+<button onclick="abrir('dados')">🎲 Dados</button>
+<button onclick="abrir('moeda')">🪙 Cara ou coroa</button>
+</div>
+
+<div class="painel" id="painel">
+<h2>Bem-vindo ao BetTuc!</h2>
+<p>Escolha um jogo para começar.</p>
+</div>
+
+<div class="painel">
+<h2>💳 Adicionar saldo</h2>
+<p>Digite seu código:</p>
+<input id="codigo" placeholder="Código">
+<button onclick="resgatar()">RESGATAR</button>
+<p id="mensagem"></p>
+</div>
+
+<h2>📜 Histórico</h2>
+<div id="historico">Nenhuma partida.</div>
+</main>
+
+<script>
+let saldo=50;
+let usados=[];
+let historico=[];
+let jogo='';
+let aviaoInterval=null;
+let multiplicador=1;
+let vooAtivo=false;
+const codigos={
+'TUC100':100,
+'TUC500':500,
+'TUC1000':1000
+};
+
+function atualizar(){
+document.getElementById('saldo').textContent=saldo.toFixed(2).replace('.',',');
+}
+function resgatar(){
+let c=document.getElementById('codigo').value.trim().toUpperCase();
+let msg=document.getElementById('mensagem');
+if(usados.includes(c)){msg.textContent='Código já utilizado!';return}
+if(!codigos[c]){msg.textContent='Código inválido!';return}
+saldo+=codigos[c];
+usados.push(c);
+atualizar();
+msg.textContent='Créditos adicionados!';
+}
+function registrar(t){
+historico.unshift(t);
+document.getElementById('historico').innerHTML=historico.slice(0,25).map(x=>'<p>'+x+'</p>').join('');
+}
+function apostar(v){
+if(!Number.isFinite(v)||v<=0||v>saldo){alert('Saldo insuficiente ou valor inválido!');return false}
+saldo-=v;atualizar();return true;
+}
+function pagar(v){saldo+=v;atualizar()}
+function campo(){return '<p>Valor em créditos: R$ <input id="valor" type="number" min="1" value="5"></p>'}
+function valor(){return Number(document.getElementById('valor').value)}
+
+function abrir(j){
+if(aviaoInterval){clearInterval(aviaoInterval);aviaoInterval=null}
+vooAtivo=false;
+jogo=j;
+let p=document.getElementById('painel');
+let conteudos={
+roleta:'<h2>🎡 Roleta</h2><div class="roda" id="roda"></div><p id="res"></p><p>Escolha: <select id="escolha"><option>Vermelho</option><option>Preto</option><option>Verde</option></select></p>',
+cartas:'<h2>🃏 Cartas</h2><div id="cartas"></div><p id="res"></p>',
+aviator:'<h2>✈️ Aviator</h2><div id="aviao">✈️</div><h2 id="mult">1.00x</h2><p id="res"></p><button onclick="iniciarVoo()">INICIAR VOO</button> <button onclick="retirar()">MARCAR PONTOS</button>',
+slot:'<h2>🎰 Caça-níquel</h2><div class="resultado" id="res">🍒 🍋 🍇</div>',
+dados:'<h2>🎲 Dados</h2><div class="resultado" id="res">🎲 🎲</div>',
+moeda:'<h2>🪙 Cara ou coroa</h2><div class="resultado" id="res">🪙</div><p>Escolha: <select id="escolha"><option>Cara</option><option>Coroa</option></select></p>'
+};
+p.innerHTML=conteudos[j]+campo()+'<br><button onclick="jogar()">JOGAR</button>';
+}
+function jogar(){
+let v=valor();
+if(!apostar(v))return;
+let res=document.getElementById('res');
+let ganhou=false,retorno=0,descricao='';
+
+if(jogo==='roleta'){
+let roda=document.getElementById('roda');
+let n=Math.floor(Math.random()*37);
+let cor=n===0?'Verde':n%2===0?'Preto':'Vermelho';
+roda.style.transform='rotate('+(1440+n*30)+'deg)';
+setTimeout(()=>{
+res.textContent='Número '+n+' - '+cor;
+if(document.getElementById('escolha').value===cor){
+pagar(cor==='Verde'?v*14:v*2);
+registrar('Roleta: '+n+' - '+cor+' | Vitória');
+}else registrar('Roleta: '+n+' - '+cor+' | Resultado sem prêmio');
+},4000);
+return;
+}
+
+if(jogo==='cartas'){
+let naipes=['♥','♦','♣','♠'];
+let cartas=[];
+for(let i=0;i<4;i++){
+let numero=1+Math.floor(Math.random()*13);
+let naipe=naipes[Math.floor(Math.random()*4)];
+cartas.push({numero,naipe});
+}
+let pontos=cartas[0].numero+cartas[1].numero;
+let pontos2=cartas[2].numero+cartas[3].numero;
+document.getElementById('cartas').innerHTML=cartas.map(c=>
+'<span class="card '+(['♥','♦'].includes(c.naipe)?'red':'')+'">'+
+(c.numero===1?'A':c.numero===11?'J':c.numero===12?'Q':c.numero===13?'K':c.numero)+c.naipe+'</span>'
+).join('');
+res.textContent='Mão 1: '+pontos+' | Mão 2: '+pontos2;
+ganhou=pontos>pontos2;
+if(pontos===pontos2)retorno=v;
+else if(ganhou)retorno=v*2;
+}
+
+if(jogo==='slot'){
+let s=['🍒','🍋','🍇','⭐','7️⃣'];
+let r=Array.from({length:3},()=>s[Math.floor(Math.random()*s.length)]);
+res.textContent=r.join(' ');
+if(r.every(x=>x===r[0]))retorno=v*5;
+else if(r[0]===r[1]||r[1]===r[2]||r[0]===r[2])retorno=v*2;
+}
+
+if(jogo==='dados'){
+let a=1+Math.floor(Math.random()*6);
+let b=1+Math.floor(Math.random()*6);
+res.textContent='🎲 '+a+' + 🎲 '+b+' = '+(a+b);
+if(a+b>7)retorno=v*2;
+}
+
+if(jogo==='moeda'){
+let lado=Math.random()<0.5?'Cara':'Coroa';
+res.textContent=lado==='Cara'?'🪙 Cara':'🪙 Coroa';
+if(document.getElementById('escolha').value===lado)retorno=v*2;
+}
+
+if(jogo==='cartas'||jogo==='slot'||jogo==='dados'||jogo==='moeda'){
+if(retorno>0){
+pagar(retorno);
+registrar(jogo+' | Resultado premiado: R$ '+(retorno-v).toFixed(2));
+}else registrar(jogo+' | Sem prêmio');
+}
+}
+
+function iniciarVoo(){
+if(vooAtivo)return;
+let v=valor();
+if(!apostar(v))return;
+vooAtivo=true;
+multiplicador=1;
+let res=document.getElementById('res');
+let mult=document.getElementById('mult');
+let aviao=document.getElementById('aviao');
+let limite=1.1+Math.random()*5;
+res.textContent='Voo iniciado!';
+aviao.style.transform='translate(0,0)';
+aviaoInterval=setInterval(()=>{
+multiplicador+=0.02;
+mult.textContent=multiplicador.toFixed(2)+'x';
+aviao.style.transform='translate('+Math.min(multiplicador*15,200)+'px,-'+Math.min(multiplicador*12,130)+'px)';
+if(multiplicador>=limite){
+clearInterval(aviaoInterval);
+aviaoInterval=null;
+vooAtivo=false;
+res.textContent='O voo terminou!';
+registrar('Aviator: voo encerrado em '+multiplicador.toFixed(2)+'x');
+}
+},100);
+}
+
+function retirar(){
+if(!vooAtivo)return;
+clearInterval(aviaoInterval);
+aviaoInterval=null;
+vooAtivo=false;
+let ganho=valor()*multiplicador;
+pagar(ganho);
+document.getElementById('res').textContent='Você marcou '+multiplicador.toFixed(2)+'x!';
+registrar('Aviator: '+multiplicador.toFixed(2)+'x | Resultado: R$ '+(ganho-valor()).toFixed(2));
+}
+atualizar();
